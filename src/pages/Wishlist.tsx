@@ -87,7 +87,8 @@ const Wishlist = () => {
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
               {products?.map((product) => {
                 const collection = product.collections as any;
-                const collectionSlug = collection?.slug || "";
+                // Pa slug koleksioni → "all" (jo bosh). Me "" linku bëhej /koleksionet//produkti → 404.
+                const collectionSlug = collection?.slug || "all";
                 return (
                   <div key={product.id} className="group border border-border bg-background hover:shadow-lg transition-all duration-300">
                     <Link to={`/koleksionet/${collectionSlug}/${(product as any).slug || product.id}`} className="block">
