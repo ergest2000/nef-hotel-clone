@@ -576,7 +576,8 @@ export const AdminProductsManager = () => {
   };
 
   const getCollectionSlug = (collectionId: string) => {
-    return collections?.find(c => c.id === collectionId)?.slug;
+    // "all" si fallback — përndryshe linku "Shiko" bëhej /koleksionet/undefined/... ose //
+    return collections?.find(c => c.id === collectionId)?.slug || "all";
   };
 
   // Detect if the currently edited product belongs to Jorgan or Jastëk category

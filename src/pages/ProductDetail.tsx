@@ -402,10 +402,19 @@ const ProductDetail = () => {
   const { isAl } = useLanguage();
   const { user } = useAuth();
   const navigate = useNavigate();
-  const { data: collections, isLoading: collectionsLoading } = useCollections();
-  const { data: allProducts, isLoading: productsLoading, error: productsError } = useProducts();
-  const { data: allColors, isLoading: colorsLoading, error: colorsError } = useAllProductColors();
-  const { data: allSizes, isLoading: sizesLoading, error: sizesError } = useAllProductSizes();
+  // isPending (jo isLoading): në React Query v5 isLoading = isPending && isFetching.
+  // Kur query është "paused" (p.sh. offline) ose ende pa nisur, isLoading është false
+  // edhe pse s'ka të dhëna — dhe faqja shfaqte gabimisht "Produkti nuk u gjet".
+  const { data: collections, isPending: collectionsPending } = useCollections();
+  const {
+    data: allProducts,
+    isPending: productsPending,
+    isFetching: productsFetching,
+    error: productsError,
+    refetch: refetchProducts,
+  } = useProducts();
+  const { data: allColors, isPending: colorsPending, error: colorsError } = useAllProductColors();
+  const { data: allSizes, isPending: sizesPending, error: sizesError } = useAllProductSizes();
   const { data: wishlistItems } = useWishlist(user?.id);
   const toggleWishlist = useToggleWishlist();
   const { addItem } = useCart();
@@ -413,6 +422,9 @@ const ProductDetail = () => {
   const [selectedColorId, setSelectedColorId] = useState<string | null>(null);
   const [selectedSizeId, setSelectedSizeId] = useState<string | null>(null);
   const [redirected, setRedirected] = useState(false);
+  // Për çdo productSlug bëjmë një refetch të vetëm nëse produkti s'gjendet në cache
+  // (p.sh. lista e produkteve u ruajt para se produkti të shtohej / riemërtohej në admin).
+  const [refetchedFor, setRefetchedFor] = useState<string | null>(null);
 
   const t = (al: string, en: string) => (isAl ? al : en);
 
@@ -428,6 +440,17 @@ const ProductDetail = () => {
     }
     return undefined;
   }, [allProducts, productSlug]);
+
+  // Produkti s'u gjet në listën e ruajtur → provo një herë me të dhëna të freskëta
+  // para se të shfaqim "Produkti nuk u gjet".
+  const needsFreshCheck =
+    !!allProducts && !product && !!productSlug && refetchedFor !== productSlug;
+
+  useEffect(() => {
+    if (!needsFreshCheck || !productSlug) return;
+    setRefetchedFor(productSlug);
+    refetchProducts();
+  }, [needsFreshCheck, productSlug, refetchProducts]);
 
   // Redirect old UUID URLs to new slug URLs
   useEffect(() => {
@@ -457,9 +480,45 @@ const ProductDetail = () => {
     toggleWishlist.mutate({ userId: user.id, productId: product.id, isWishlisted });
   }, [user, product?.id, isWishlisted, navigate, toggleWishlist]);
 
+  // Gabim gjatë marrjes së produkteve (Supabase ra / timeout / s'ka internet):
+  // NUK është "produkti nuk u gjet" — shfaq gabim me buton "Provo përsëri".
+  if (productsError && !allProducts) {
+    console.error("[ProductDetail] Produktet nuk u ngarkuan:", productsError);
+    return (
+      <div className="min-h-screen bg-background">
+        <SiteHeader />
+        <div className="flex items-center justify-center py-32">
+          <div className="text-center px-6">
+            <Package className="h-16 w-16 mx-auto text-muted-foreground/20 mb-4" />
+            <p className="text-muted-foreground">
+              {t("Produkti nuk u ngarkua. Kontrolloni lidhjen dhe provoni përsëri.", "The product could not be loaded. Check your connection and try again.")}
+            </p>
+            <Button
+              variant="outline"
+              className="mt-4 text-xs tracking-wide-brand uppercase"
+              disabled={productsFetching}
+              onClick={() => refetchProducts()}
+            >
+              {productsFetching ? t("Duke u ngarkuar…", "Loading…") : t("Provo përsëri", "Try again")}
+            </Button>
+          </div>
+        </div>
+        <SiteFooter />
+      </div>
+    );
+  }
+
   // Show loading spinner while essential data is being fetched
   // Don't block on colors/sizes — they are optional
-  if (productsLoading || collectionsLoading || (colorsLoading && !colorsError) || (sizesLoading && !sizesError)) {
+  // needsFreshCheck / refetch në vazhdim: mos shfaq "nuk u gjet" pa marrë përgjigjen e freskët
+  const recheckingProduct = !product && (needsFreshCheck || productsFetching);
+  if (
+    productsPending ||
+    collectionsPending ||
+    recheckingProduct ||
+    (colorsPending && !colorsError) ||
+    (sizesPending && !sizesError)
+  ) {
     return (
       <div className="min-h-screen bg-background">
         <SiteHeader />
@@ -757,7 +816,7 @@ const ProductDetail = () => {
           collectionId={product.collection_id}
           currentProductId={product.id}
           isAl={isAl}
-          collectionSlug={slug ?? ""}
+          collectionSlug={slug || "all"}
           allColors={allColors ?? undefined}
         />
       )}

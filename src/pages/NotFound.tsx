@@ -1,12 +1,25 @@
-import { useLocation } from "react-router-dom";
+import { useLocation, Navigate } from "react-router-dom";
 import { useEffect } from "react";
 
 const NotFound = () => {
   const location = useLocation();
 
+  // URL me "//" (p.sh. /koleksionet//produkti kur mungon slug-u i koleksionit)
+  // nuk përputhet me asnjë route. E pastrojmë dhe ridrejtojmë në vend që të shfaqim 404.
+  const cleanedPath = location.pathname.replace(/\/{2,}/g, "/");
+  const hasDoubleSlash = cleanedPath !== location.pathname;
+
   useEffect(() => {
+    if (hasDoubleSlash) {
+      console.warn("[NotFound] URL me '//' u ridrejtua:", location.pathname, "→", cleanedPath);
+      return;
+    }
     console.error("404 Error: User attempted to access non-existent route:", location.pathname);
-  }, [location.pathname]);
+  }, [location.pathname, hasDoubleSlash, cleanedPath]);
+
+  if (hasDoubleSlash) {
+    return <Navigate to={`${cleanedPath}${location.search}${location.hash}`} replace />;
+  }
 
   return (
     <div className="flex min-h-screen items-center justify-center bg-muted">
